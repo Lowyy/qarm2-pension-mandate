@@ -1,0 +1,167 @@
+# The Diversified Return Mandate — a $200M mandate for a $2bn corporate pension plan.
+# Every default and every assumption lives in this file. The code and the app never hard-code them.
+
+data:
+  start: "2002-08-01"            # first day of the month-end strategy's record
+  end: "2026-09-30"              # last day of the data
+
+# The mandate's four sleeves. Order = display order = colour order (validated colour-blind-safe).
+sleeves:
+  EQUITIES:
+    label: "Equities"
+    proxy: "2/3 VTI (US total market) + 1/3 EFA (developed ex-US), rebalanced daily"
+    instrument: "S&P 500 (ES) and MSCI EAFE futures"
+    color: "#2a78d6"
+  BONDS:
+    label: "Bonds"
+    proxy: "VBMFX (US aggregate bond index fund, effective duration about 6 years)"
+    instrument: "US Treasury futures"
+    color: "#1baf7a"
+  GOLD:
+    label: "Gold"
+    proxy: "GLD; COMEX gold futures (GC=F) before Nov 2004"
+    instrument: "COMEX gold futures"
+    color: "#eda100"
+  STRATEGY:
+    label: "Month-end strategy"
+    proxy: "our month-end book: daily returns over T-bills, after 4 bp trading costs"
+    instrument: "S&P 500 and Treasury futures around each month-end"
+    color: "#e34948"
+
+# ------------------------------------------------------------------ the client
+client:
+  description: "A US corporate defined-benefit pension plan, closed to new members"
+  assets: 2.0e+9
+  liabilities: 2.105e+9           # -> 95% funded, $105M deficit
+  benefits_paid: 120.0e+6         # pensions paid each year
+  contributions: 70.0e+6          # employer contributions each year
+  new_benefits: 40.0e+6           # benefits earned each year by members still working ("normal cost")
+  discount_rate: 0.05            # liabilities grow at this rate (AA corporate bond yields)
+  horizon_years: 7               # the board wants to be fully funded within this horizon
+  liability_duration: 12.0
+  hedged_share: 0.70             # share of interest-rate risk already hedged by a separate LDI manager
+  current_mix: {EQUITIES: 0.60, BONDS: 0.40}
+  mandate_size: 200.0e+6          # $200M of equities sold to fund the mandate
+  after_mix: {EQUITIES: 0.50, BONDS: 0.40}   # the rest of the fund after the sale (+10% mandate)
+
+# ------------------------------------------------------------------ the RFP / investment guidelines
+rfp:
+  objective_over_tbills: 0.02    # derived from the funding math (see funding.py), not a convention
+  objective_years: 5             # rolling 5-year periods, net of fees
+  vol_target: 0.07
+  vol_range: [0.05, 0.08]
+  beta_limit: 0.30               # to the plan's equity benchmark (2/3 US + 1/3 developed ex-US)
+  max_sleeve_risk: 0.40          # no sleeve above 40% of the mandate's risk
+  max_strategy_risk: 0.15        # the month-end strategy at most 15% of the risk
+  max_gross: 2.0                 # gross notional / NAV
+  max_duration: 4.0              # years, reported to the LDI manager
+  cvar_limit: 0.15               # 1-year CVaR 95%, from the forward-looking simulation
+  stress_limit: 0.20             # PEAK-TO-TROUGH loss of today's weights replayed through 2008 and 2022 (the board's tolerance)
+  max_fx: 0.10                   # unhedged foreign-currency exposure, share of NAV
+  collateral_multiple: 3.0       # unencumbered T-bills >= 3x initial margin
+  fee_limit: 0.005
+  liquidity: "Weekly dealing; 100% of the portfolio can be sold within 5 business days"
+  instruments: "Exchange-traded futures and ETFs, T-bills. No OTC derivatives, single stocks, securities lending or option writing"
+
+# ------------------------------------------------------------------ the mandate's rules
+mandate:
+  name: "Diversified Return Mandate"
+  risk_budgets: {EQUITIES: 0.30, BONDS: 0.30, GOLD: 0.30, STRATEGY: 0.10}
+  vol_target: 0.07
+  beta_cap: 0.28                 # operating limit, below the 0.30 hard limit (beta is an estimate)
+  max_leverage: 1.25             # operating cap, below the client's 2x limit: calm periods understate risk (2007 lesson)
+  cov_window_days: 1260          # 5 years of daily returns, Ledoit-Wolf
+  fee: 0.0045                    # flat, no performance fee
+  borrow_spread: 0.005           # futures financing above T-bills (conservative)
+  trading_cost: 0.0005           # 5 bp per unit of turnover
+  bond_duration: 6.0             # years (VBMFX effective duration, approximate)
+  initial_margin: 0.06           # average initial margin, share of futures notional (approximate)
+  fx_share_of_equities: 0.3333   # the developed ex-US third of the equity sleeve is unhedged
+
+# ------------------------------------------------------------------ the month-end strategy (ours)
+strategy:
+  description: >-
+    Trades US stocks and long Treasuries around the turn of each month, when pension and balanced funds
+    rebalance and bond indices extend their duration (documented: Hartley & Schwarz 2019; Harvey, Mazzoleni &
+    Melone 2025; Etula et al. 2020). S&P 500 and Treasury futures at 1x notional per leg; the capital sits in T-bills.
+  how_rules_were_set: >-
+    The trading windows are the standard turn-of-month windows from the published literature. No parameter was
+    searched or optimised, every test plan was written before computing, and the rules were frozen before the
+    sealed 2023-26 test. No rule was added to improve drawdowns: the one exit rule tested failed its
+    pre-registered 1977-2001 holdout and was dropped. One caveat: one condition on the Treasury leg was added
+    after looking at 2020-25 data, so 2000-2022 is the development period, not an independent test.
+  oos_start: "2023-01-01"        # the sealed test
+  development_window: "2000–2022"
+  capacity_usd: 136.0e+6          # UB + ES futures, strict reading, at 1x per leg (research step 12)
+  capacity_notes:
+    - "Normal reading (legs at different closes): about $270M"
+    - "All four Treasury futures + ES: about $750M strict, $1.5bn normal"
+    - "With ETFs only (TLT + SPY): about $19M, which is why the mandate uses futures"
+  capacity_etf_usd: 19.0e+6       # with ETFs only (TLT + SPY)
+  review_rule: "If the sleeve's trailing 12-month return over T-bills falls below -0.8%, it goes to zero pending review."
+  review_threshold: -0.008
+  overfit_probability: 0.46      # PBO over 54 neighbouring window variants: they are interchangeable, so which
+                                 # one ranks first is noise; the chosen rule never lost out of sample (research validation)
+  sealed_bootstrap_range: [0.11, 1.70]   # 95% block-bootstrap range of the sealed-test Sharpe ratio
+  sealed_prob_above_zero: 0.987          # share of bootstrap resamples of the sealed test with a Sharpe above zero
+  deflated_sharpe: 0.999                 # Bailey & López de Prado, allowing for every variant tested (1.00 at the
+                                         # measured ~2 effective trials)
+  other_markets_sharpe: {Germany: 0.47, UK: 0.97, Japan: 0.46, Canada: 1.25}   # same frozen rules elsewhere
+  trading_costs: "4 bp one-way per leg in the series; measured real costs are about 0.1-0.5 bp"
+  research:
+    other_evidence:
+      - "Same frozen rules in new countries: Germany 0.47, UK 0.97, Japan 0.46 (pooled 0.94), Canada 1.25."
+      - "Before the development data, 1970-99: Sharpe 0.34 (vs 1.12 in 2000-20); no equity-leg effect before 2000."
+    validation: "Bootstrap Sharpe range 0.72-1.44 (full), 0.11-1.70 (sealed test); deflated Sharpe 0.999; probability of backtest overfitting 0.46, because the 54 neighbouring window variants are interchangeable (the chosen rule never lost out of sample)."
+    weaknesses:
+      - "No month-end equity effect before 2000."
+      - "The Treasury short leg has lost money since US T+1 settlement (June 2024)."
+      - "The effect is weaker outside the US after 2020 (Sharpe 0.14-0.59)."
+
+# ------------------------------------------------------------------ forward-looking return assumptions
+assumptions:
+  market_sharpe: 0.35            # neutral case: the world market portfolio's long-run Sharpe ratio
+  equal_sharpe: 0.30             # risk-parity case: every market sleeve earns this Sharpe ratio
+  market_values_tn: {EQUITIES: 88.0, BONDS: 30.0, GOLD: 11.9, STRATEGY: 0.0}   # approx. USD tn; strategy: zero net supply
+  edge_kept: 0.20                # share of the strategy's sealed-test edge we count on (statistics justify ~20%)
+  tau: 0.05                      # Black-Litterman: uncertainty of the prior relative to Sigma
+
+cases:
+  neutral:
+    label: "Neutral"
+    long: "Neutral (equilibrium)"
+    explain: "Markets are fairly priced: each sleeve earns what its contribution to world-market risk deserves (Black-Litterman equilibrium, market Sharpe 0.35). Harsh on our approach: in equilibrium, no mix of market assets beats the market."
+  risk_parity:
+    label: "Risk parity"
+    long: "Risk-parity premise (equal Sharpe)"
+    explain: "Every market sleeve earns the same reward per unit of risk (Sharpe 0.30). This is risk parity's own premise, under which balancing risk is the best you can do."
+  history:
+    label: "History repeats"
+    long: "History repeats (2002-26 averages)"
+    explain: "The future looks like the past: every sleeve, including our strategy, earns its 2002-26 average (gold x13, falling yields, the strategy's full record). Shown as the optimistic bound, never promised."
+
+simulation:
+  paths: 10000
+  horizon_months: 60
+  mean_block_months: 6
+  seed: 7
+
+# ------------------------------------------------------------------ stress tests
+episodes:
+  "Global financial crisis": ["2007-10-09", "2009-03-09"]
+  "2011 euro crisis": ["2011-07-22", "2011-10-03"]
+  "COVID crash": ["2020-02-19", "2020-03-23"]
+  "2022 rates shock": ["2022-01-03", "2022-10-12"]
+  "Apr 2025 tariff shock": ["2025-04-02", "2025-04-08"]
+
+scenarios:   # hypothetical one-off losses; harsh on the strategy (its worst drawdown, -18%, at the same time)
+  "2008-type crash": {EQUITIES: -0.50, BONDS: 0.05, GOLD: 0.05, STRATEGY: -0.18}
+  "2022-type inflation shock": {EQUITIES: -0.25, BONDS: -0.15, GOLD: 0.00, STRATEGY: -0.18}
+  "Rates +3% overnight": {EQUITIES: -0.15, BONDS: -0.17, GOLD: -0.10, STRATEGY: -0.05}
+  "Our strategy fails (-30%)": {STRATEGY: -0.30}
+
+history_windows:
+  "2003–2009": ["2003-09-01", "2009-12-31"]
+  "2010–2022": ["2010-01-01", "2022-12-31"]
+  "2023–2026 (strategy's sealed test)": ["2023-01-01", null]
+  "Whole period": [null, null]

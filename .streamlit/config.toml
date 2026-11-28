@@ -1,0 +1,30 @@
+# A navy frame (the sidebar) around a soft grey page; the content sits on white cards (ui/style.py).
+[theme]
+base = "light"
+primaryColor = "#2c5a9e"
+backgroundColor = "#f3f5f9"
+secondaryBackgroundColor = "#e9eef5"
+textColor = "#1b2433"
+font = "sans serif"
+baseRadius = "0.6rem"
+borderColor = "#dfe4ec"
+dataframeHeaderBackgroundColor = "#eef2f7"
+headingFontSizes = ["2.1rem", "1.45rem", "1.15rem"]
+headingFontWeights = [700, 650, 600]
+
+[theme.sidebar]
+backgroundColor = "#1c2b45"
+secondaryBackgroundColor = "#26395c"
+textColor = "#e6ebf2"
+primaryColor = "#eb6834"
+borderColor = "#34496e"
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+headless = true
+runOnSave = false
+
+[browser]
+gatherUsageStats = false
